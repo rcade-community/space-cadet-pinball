@@ -1,5 +1,5 @@
 import './style.css'
-import { PLAYER_1, PLAYER_2 } from '@rcade/plugin-input-classic'
+import { PLAYER_1, PLAYER_2, SYSTEM } from '@rcade/plugin-input-classic'
 
 const canvas = document.getElementById('canvas')
 const statusElement = document.getElementById('status')
@@ -19,13 +19,136 @@ const controlMap = [
   { control: 'P1_down', key: ' ', code: 'Space', keyCode: 32 },
   { control: 'P2_down', key: ' ', code: 'Space', keyCode: 32 },
   { control: 'P1_up', key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
-  { control: 'P2_up', key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 }
+  { control: 'P2_up', key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  // Additional controls for Konami code (no key mapping, just for cheat detection)
+  { control: 'P1_left', key: null, code: null, keyCode: null },
+  { control: 'P2_left', key: null, code: null, keyCode: null },
+  { control: 'P1_right', key: null, code: null, keyCode: null },
+  { control: 'P2_right', key: null, code: null, keyCode: null },
+  { control: 'P1_start', key: null, code: null, keyCode: null },
+  { control: 'P2_start', key: null, code: null, keyCode: null }
 ]
 
 // Track pressed state to detect changes
 const pressedState = {}
 for (const mapping of controlMap) {
   pressedState[mapping.control] = false
+}
+
+// Konami code cheat system
+// Sequence: up up down down left right left right B A P1 P2 + direction for cheat
+const KONAMI_SEQUENCE = [
+  'up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'B', 'A', 'P1', 'P2'
+]
+
+const CHEAT_CODES = {
+  down: 'gmax',
+  up: 'rmax',
+  left: 'bmax',
+  right: '1max'
+}
+
+let konamiBuffer = []
+let konamiComplete = false
+let konamiTimeout = null
+
+function resetKonami() {
+  konamiBuffer = []
+  konamiComplete = false
+  if (konamiTimeout) {
+    clearTimeout(konamiTimeout)
+    konamiTimeout = null
+  }
+}
+
+function typeCheatCode(code) {
+  // Press all keys simultaneously
+  const events = []
+
+  // Dispatch keydown for all characters at once
+  for (const char of code) {
+    const keyCode = char.toUpperCase().charCodeAt(0)
+    const event = new KeyboardEvent('keydown', {
+      key: char,
+      code: `Key${char.toUpperCase()}`,
+      keyCode: keyCode,
+      which: keyCode,
+      bubbles: true,
+      cancelable: true
+    })
+    document.dispatchEvent(event)
+    events.push({ char, keyCode })
+  }
+
+  // Release all keys after a short delay
+  setTimeout(() => {
+    for (const { char, keyCode } of events) {
+      const upEvent = new KeyboardEvent('keyup', {
+        key: char,
+        code: `Key${char.toUpperCase()}`,
+        keyCode: keyCode,
+        which: keyCode,
+        bubbles: true,
+        cancelable: true
+      })
+      document.dispatchEvent(upEvent)
+    }
+  }, 100)
+}
+
+function handleKonamiInput(input) {
+  // Reset timeout on any input
+  if (konamiTimeout) {
+    clearTimeout(konamiTimeout)
+  }
+  konamiTimeout = setTimeout(resetKonami, 3000) // Reset if no input for 3 seconds
+
+  if (konamiComplete) {
+    // We've completed the sequence, now waiting for direction to select cheat
+    if (CHEAT_CODES[input]) {
+      console.log(`Konami cheat activated: ${CHEAT_CODES[input]}`)
+      typeCheatCode(CHEAT_CODES[input])
+      resetKonami()
+    }
+    return
+  }
+
+  // Check if input matches next expected in sequence
+  const expectedIndex = konamiBuffer.length
+  if (expectedIndex < KONAMI_SEQUENCE.length) {
+    if (KONAMI_SEQUENCE[expectedIndex] === input) {
+      konamiBuffer.push(input)
+      console.log(`Konami progress: ${konamiBuffer.join(' ')} (${konamiBuffer.length}/${KONAMI_SEQUENCE.length})`)
+
+      // Check if sequence is complete
+      if (konamiBuffer.length === KONAMI_SEQUENCE.length) {
+        konamiComplete = true
+        console.log('Konami code entered! Press a direction to activate cheat:')
+        console.log('  Down = gmax, Up = rmax, Left = bmax, Right = 1max')
+      }
+    } else {
+      // Wrong input, reset
+      resetKonami()
+      // But check if this input could start a new sequence
+      if (KONAMI_SEQUENCE[0] === input) {
+        konamiBuffer.push(input)
+        konamiTimeout = setTimeout(resetKonami, 3000)
+      }
+    }
+  }
+}
+
+// Map control names to konami input names
+function getKonamiInput(control) {
+  if (control === 'P1_up' || control === 'P2_up') return 'up'
+  if (control === 'P1_down' || control === 'P2_down') return 'down'
+  if (control === 'P1_left' || control === 'P2_left') return 'left'
+  if (control === 'P1_right' || control === 'P2_right') return 'right'
+  if (control === 'P1_B' || control === 'P2_B') return 'B'
+  if (control === 'P1_A' || control === 'P2_A') return 'A'
+  if (control === 'P1_start') return 'P1'
+  if (control === 'P2_start') return 'P2'
+  return null
 }
 
 function dispatchKey(mapping, type) {
@@ -49,6 +172,12 @@ function getControlState(control) {
   if (control === 'P2_down') return PLAYER_2.DPAD.down
   if (control === 'P1_up') return PLAYER_1.DPAD.up
   if (control === 'P2_up') return PLAYER_2.DPAD.up
+  if (control === 'P1_left') return PLAYER_1.DPAD.left
+  if (control === 'P2_left') return PLAYER_2.DPAD.left
+  if (control === 'P1_right') return PLAYER_1.DPAD.right
+  if (control === 'P2_right') return PLAYER_2.DPAD.right
+  if (control === 'P1_start') return SYSTEM.ONE_PLAYER
+  if (control === 'P2_start') return SYSTEM.TWO_PLAYER
   return false
 }
 
@@ -56,9 +185,19 @@ function updateControls() {
   for (const mapping of controlMap) {
     const isPressed = getControlState(mapping.control)
     if (isPressed && !pressedState[mapping.control]) {
-      dispatchKey(mapping, 'keydown')
+      // Handle Konami code input on button press
+      const konamiInput = getKonamiInput(mapping.control)
+      if (konamiInput) {
+        handleKonamiInput(konamiInput)
+      }
+      // Only dispatch key events for controls with key mappings
+      if (mapping.key !== null) {
+        dispatchKey(mapping, 'keydown')
+      }
     } else if (!isPressed && pressedState[mapping.control]) {
-      dispatchKey(mapping, 'keyup')
+      if (mapping.key !== null) {
+        dispatchKey(mapping, 'keyup')
+      }
     }
     pressedState[mapping.control] = isPressed
   }
