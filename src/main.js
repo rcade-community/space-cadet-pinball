@@ -3,6 +3,20 @@ import { PLAYER_1, PLAYER_2, SYSTEM } from '@rcade/plugin-input-classic'
 
 const canvas = document.getElementById('canvas')
 const statusElement = document.getElementById('status')
+const cheatNotification = document.getElementById('cheat-notification')
+
+let notificationTimeout = null
+
+function showCheatNotification(message) {
+  if (notificationTimeout) {
+    clearTimeout(notificationTimeout)
+  }
+  cheatNotification.textContent = message
+  cheatNotification.classList.add('visible')
+  notificationTimeout = setTimeout(() => {
+    cheatNotification.classList.remove('visible')
+  }, 2000)
+}
 
 // RCade control to keyboard mapping
 // P1 A -> 'z' (left flipper)
@@ -62,38 +76,51 @@ function resetKonami() {
 }
 
 function typeCheatCode(code) {
-  // Press all keys simultaneously
-  const events = []
+  // Type each key sequentially with delays
+  const chars = [...code]
+  let index = 0
 
-  // Dispatch keydown for all characters at once
-  for (const char of code) {
+  function typeNextChar() {
+    if (index >= chars.length) return
+
+    const char = chars[index]
     const keyCode = char.toUpperCase().charCodeAt(0)
-    const event = new KeyboardEvent('keydown', {
+    const codePrefix = /[0-9]/.test(char) ? 'Digit' : 'Key'
+
+    const downEvent = new KeyboardEvent('keydown', {
       key: char,
-      code: `Key${char.toUpperCase()}`,
+      code: `${codePrefix}${char.toUpperCase()}`,
       keyCode: keyCode,
       which: keyCode,
       bubbles: true,
       cancelable: true
     })
-    document.dispatchEvent(event)
-    events.push({ char, keyCode })
-  }
 
-  // Release all keys after a short delay
-  setTimeout(() => {
-    for (const { char, keyCode } of events) {
+    canvas.dispatchEvent(downEvent)
+    document.dispatchEvent(downEvent)
+    window.dispatchEvent(downEvent)
+
+    // Release key after short delay
+    setTimeout(() => {
       const upEvent = new KeyboardEvent('keyup', {
         key: char,
-        code: `Key${char.toUpperCase()}`,
+        code: `${codePrefix}${char.toUpperCase()}`,
         keyCode: keyCode,
         which: keyCode,
         bubbles: true,
         cancelable: true
       })
+      canvas.dispatchEvent(upEvent)
       document.dispatchEvent(upEvent)
-    }
-  }, 100)
+      window.dispatchEvent(upEvent)
+
+      index++
+      // Type next character after a delay
+      setTimeout(typeNextChar, 50)
+    }, 50)
+  }
+
+  typeNextChar()
 }
 
 function handleKonamiInput(input) {
@@ -106,8 +133,10 @@ function handleKonamiInput(input) {
   if (konamiComplete) {
     // We've completed the sequence, now waiting for direction to select cheat
     if (CHEAT_CODES[input]) {
-      console.log(`Konami cheat activated: ${CHEAT_CODES[input]}`)
-      typeCheatCode(CHEAT_CODES[input])
+      const cheatCode = CHEAT_CODES[input]
+      console.log(`Konami cheat activated: ${cheatCode}`)
+      showCheatNotification(`CHEAT: ${cheatCode.toUpperCase()}`)
+      typeCheatCode(cheatCode)
       resetKonami()
     }
     return
@@ -125,6 +154,7 @@ function handleKonamiInput(input) {
         konamiComplete = true
         console.log('Konami code entered! Press a direction to activate cheat:')
         console.log('  Down = gmax, Up = rmax, Left = bmax, Right = 1max')
+        showCheatNotification('KONAMI CODE ENTERED!')
       }
     } else {
       // Wrong input, reset

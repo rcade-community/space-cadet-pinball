@@ -34,3 +34,23 @@ html, body {
   text-align: center;
   pointer-events: none;
 }
+
+#cheat-notification {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #0f0;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 4px #0f0, 0 0 8px #0f0;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+#cheat-notification.visible {
+  opacity: 1;
+}
